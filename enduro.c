@@ -36,8 +36,8 @@ static float ampFactor(int idx) {
 
 static float noise1(float x) {
     /* ruido suave deterministico */
-    return sinf(x * 0.011f) * 0.5f + sinf(x * 0.023f + 1.7f) * 0.3f
-         + sinf(x * 0.047f + 0.4f) * 0.2f;
+    return sinf(x * 0.011f) * 0.55f + sinf(x * 0.023f + 1.7f) * 0.3f
+         + sinf(x * 0.047f + 0.4f) * 0.15f;
 }
 
 static void genTerrain(void) {
@@ -45,8 +45,8 @@ static void genTerrain(void) {
         float x = (float)i * TERRAIN_STEP;
         float a = ampFactor(i);
         float y = GROUND_BASE
-                + noise1(x) * 60.0f * a
-                + sinf(x * 0.0035f) * 40.0f * a;
+                + noise1(x) * 45.0f * a
+                + sinf(x * 0.0035f) * 35.0f * a;
         /* aclives longos estilo enduro */
         terrain[i] = y;
     }
@@ -181,14 +181,15 @@ static void updateBike(void) {
         return;
     }
 
-    /* controle */
-    if (gas)   bike.speed += 0.22f;
-    else       bike.speed -= 0.06f;             /* motor desligado: desacelera */
-    if (brake) bike.speed -= 0.5f;
-
-    /* o terreno puxa a velocidade: subida tira, descida empurra */
+    /* o terreno puxa a velocidade: descida (sl>0) empurra, subida (sl<0) freia.
+       desaceleracao proporcional a inclinacao (independe da velocidade) */
     float sl = slopeAt(bike.x);
-    bike.speed -= sl * bike.speed * 0.9f;
+    bike.speed += sl * 0.38f;
+    bike.speed -= bike.speed * 0.012f; /* arrasto */
+
+    if (gas)   bike.speed += 0.28f;
+    else       bike.speed -= 0.05f;             /* motor desligado: desacelera */
+    if (brake) bike.speed -= 0.5f;
 
     if (bike.speed < 0) bike.speed = 0;
     float maxSpeed = 11.0f + distance / 8000.0f;
@@ -208,14 +209,14 @@ static void updateBike(void) {
     float groundY = heightAt(bike.x);
 
     if (!bike.airborne) {
-        /* segue o terreno; se a subida for rapida demais, decola */
-        float climb = groundY - bike.y;
-        float maxClimb = bike.speed * 0.9f + 2.0f;
-        if (climb > maxClimb) {
+        /* se o terreno despenca mais rapido que a moto acompanha, decola */
+        float dy = groundY - bike.y;   /* >0 = terreno caiu, <0 = terreno subiu */
+        if (dy > bike.speed * 0.5f + 1.5f) {
             bike.airborne = 1;
-            bike.vy = sl * bike.speed - bike.speed * 0.35f; /* segue o lancamento */
+            /* herda a velocidade vertical do solo (subindo = vy negativo) */
+            bike.vy = slopeAt(bike.x - bike.speed) * bike.speed;
         } else {
-            bike.vy = climb; /* velocidade vertical "do chao" */
+            bike.vy = dy;
             bike.y = groundY;
         }
     }
