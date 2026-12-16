@@ -1,0 +1,40 @@
+name: Build Windows exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MinGW
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Compile
+        shell: msys2 {0}
+        run: |
+          gcc -O2 -o enduro.exe enduro.c -lgdi32 -luser32 -mwindows -lm
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: enduro
+          path: enduro.exe
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "Automated build"
+          gh release upload latest enduro.exe --clobber
